@@ -12,6 +12,53 @@ TWEETS_URL = "https://api.twitter.com/2/tweets"
 MEDIA_UPLOAD_URL = "https://upload.twitter.com/1.1/media/upload.json"
 
 
+def compose_tweet_text(
+    title: str,
+    content: str,
+    tags: list[str] | None = None,
+) -> str:
+    """Build the full X post text from the shared publish inputs."""
+    parts = []
+    if title:
+        parts.append(title)
+    if content:
+        parts.append(content)
+    if tags:
+        parts.append(" ".join(f"#{tag.lstrip('#')}" for tag in tags))
+
+    return "\n\n".join(parts)
+
+
+def build_tweet_text(
+    title: str,
+    content: str,
+    tags: list[str] | None = None,
+) -> str:
+    """Build one bounded X post from the shared publish inputs."""
+    tweet_text = compose_tweet_text(title, content, tags)
+    return tweet_text if len(tweet_text) <= 280 else tweet_text[:277] + "..."
+
+
+def build_tweet_preview(
+    title: str,
+    content: str,
+    tags: list[str] | None = None,
+) -> str:
+    """Build the existing preview format with the original character count."""
+    tweet_text = compose_tweet_text(title, content, tags)
+    char_count = len(tweet_text)
+    truncated = char_count > 280
+    return "\n".join(
+        [
+            "=== X (Twitter) Preview ===",
+            "",
+            tweet_text[:280] + ("..." if truncated else ""),
+            "",
+            f"--- {char_count}/280 characters {'(TRUNCATED)' if truncated else ''} ---",
+        ]
+    )
+
+
 class XProvider(BasePlatform):
     def __init__(self, bearer_token: str):
         self.bearer_token = bearer_token
@@ -80,20 +127,7 @@ class XProvider(BasePlatform):
         video_path: str | None = None,
         tags: list[str] | None = None,
     ) -> PublishResult:
-        # Build tweet text: title + content + hashtags
-        parts = []
-        if title:
-            parts.append(title)
-        if content:
-            parts.append(content)
-        if tags:
-            parts.append(" ".join(f"#{t.lstrip('#')}" for t in tags))
-
-        tweet_text = "\n\n".join(parts)
-
-        # X has a 280 character limit (approx, varies with URLs/Unicode)
-        if len(tweet_text) > 280:
-            tweet_text = tweet_text[:277] + "..."
+        tweet_text = build_tweet_text(title, content, tags)
 
         body: dict = {"text": tweet_text}
 
@@ -141,23 +175,4 @@ class XProvider(BasePlatform):
         content: str,
         tags: list[str] | None = None,
     ) -> str:
-        parts = []
-        if title:
-            parts.append(title)
-        if content:
-            parts.append(content)
-        if tags:
-            parts.append(" ".join(f"#{t.lstrip('#')}" for t in tags))
-
-        tweet_text = "\n\n".join(parts)
-        char_count = len(tweet_text)
-        truncated = char_count > 280
-
-        lines = [
-            "=== X (Twitter) Preview ===",
-            "",
-            tweet_text[:280] + ("..." if truncated else ""),
-            "",
-            f"--- {char_count}/280 characters {'(TRUNCATED)' if truncated else ''} ---",
-        ]
-        return "\n".join(lines)
+        return build_tweet_preview(title, content, tags)

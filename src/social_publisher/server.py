@@ -12,6 +12,7 @@ from .platforms import (
     list_platforms as get_all_platforms,
 )
 from .platforms.x_platform import XProvider
+from .platforms.xquik import XquikProvider
 from .platforms.weibo import WeiboProvider
 from .platforms.xiaohongshu import XiaohongshuProvider
 from .platforms.bilibili import BilibiliProvider
@@ -25,9 +26,13 @@ _ALWAYS_REGISTER_MANUAL = True
 
 def _init_platforms() -> None:
     """Register platforms based on available environment variables."""
-    # X (Twitter) — requires bearer token
+    # X (Twitter) through Xquik or the direct provider
+    xquik_key = os.getenv("XQUIK_API_KEY", "")
+    xquik_account = os.getenv("XQUIK_ACCOUNT", "")
     x_token = os.getenv("X_BEARER_TOKEN", "")
-    if x_token:
+    if xquik_key and xquik_account:
+        register_platform(XquikProvider(xquik_key, xquik_account))
+    elif x_token:
         register_platform(XProvider(x_token))
 
     # Weibo — requires access token

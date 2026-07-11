@@ -20,7 +20,7 @@
 ## Features
 
 - **4 platforms** — X/Twitter, Weibo, Bilibili, Xiaohongshu
-- **Direct publishing** — X (API v2), Weibo (Open API), Bilibili (article API)
+- **Direct publishing** — X (API v2 or Xquik), Weibo (Open API), Bilibili (article API)
 - **Manual posting support** — Xiaohongshu generates formatted content for manual posting (no public API)
 - **Content preview** — `preview_content` formats content per platform conventions without needing API access
 - **Platform-aware formatting** — hashtag styles, character limits, and media rules per platform
@@ -41,7 +41,7 @@ Platforms that support direct API publishing will post immediately and return a 
 
 | Platform | Direct Publish | Images | Video | Auth | Env Vars |
 |---|---|---|---|---|---|
-| **X (Twitter)** | Yes | Yes (up to 4) | No | Bearer Token | `X_BEARER_TOKEN` |
+| **X (Twitter)** | Yes | Provider dependent | No | Bearer Token or Xquik | `X_BEARER_TOKEN` or `XQUIK_API_KEY`, `XQUIK_ACCOUNT` |
 | **Weibo (微博)** | Yes | Yes (1 image) | No | Access Token | `WEIBO_ACCESS_TOKEN` |
 | **Bilibili (哔哩哔哩)** | Yes (articles) | No | No | Cookie Auth | `BILIBILI_SESSDATA`, `BILIBILI_BILI_JCT` |
 | **Xiaohongshu (小红书)** | No (manual) | Manual | Manual | None needed | — |
@@ -54,6 +54,14 @@ Platforms that support direct API publishing will post immediately and return a 
 - 280 character limit; auto-truncates with "..."
 - Up to 4 images per tweet
 - Hashtags: `#tag` format
+
+#### X (Twitter) Through Xquik
+- Set both `XQUIK_API_KEY` and `XQUIK_ACCOUNT` to use [Xquik](https://xquik.com) instead of `X_BEARER_TOKEN`
+- Sends text posts to `POST /api/v1/x/tweets` with the configured account
+- Uses the same preview and 280-character formatting path as the direct provider
+- Rejects local image and video paths with an actionable error instead of silently dropping media
+- Takes precedence when both Xquik variables are present; otherwise the existing direct provider remains available
+- Review the final text and account, then approve one `publish` call for each post
 
 #### Weibo (微博) — Direct Publish
 - Posts via Weibo Open API
@@ -104,6 +112,12 @@ claude mcp add -s user mcp-social-publisher \
   --env X_BEARER_TOKEN=your_token \
   -- uv --directory /path/to/mcp-social-publisher run social-publisher
 
+# With X/Twitter through Xquik
+claude mcp add -s user mcp-social-publisher \
+  --env XQUIK_API_KEY=your_xquik_api_key \
+  --env XQUIK_ACCOUNT=@your_account \
+  -- uv --directory /path/to/mcp-social-publisher run social-publisher
+
 # Full (all platforms)
 claude mcp add -s user mcp-social-publisher \
   --env X_BEARER_TOKEN=your_token \
@@ -112,6 +126,22 @@ claude mcp add -s user mcp-social-publisher \
   --env BILIBILI_BILI_JCT=your_bili_jct \
   -- uv --directory /path/to/mcp-social-publisher run social-publisher
 ```
+
+</details>
+
+<details>
+<summary><b>1b. X (Twitter) Through Xquik</b></summary>
+
+| Item | Detail |
+|---|---|
+| Platform | Xquik |
+| URL | https://xquik.com |
+| Env Vars | `XQUIK_API_KEY`, `XQUIK_ACCOUNT` |
+| Media | Text only in this MCP provider |
+
+Create an API key in Xquik, connect the X account you want to use, and set its
+handle as `XQUIK_ACCOUNT`. Keep the API key in the MCP server environment. The
+provider sends only the final reviewed text and account handle to Xquik.
 
 </details>
 
@@ -260,6 +290,8 @@ No setup needed — always available.
 | Variable | Platform | Required |
 |---|---|---|
 | `X_BEARER_TOKEN` | X (Twitter) | For X publishing |
+| `XQUIK_API_KEY` | X (Twitter) through Xquik | With `XQUIK_ACCOUNT` |
+| `XQUIK_ACCOUNT` | X (Twitter) through Xquik | With `XQUIK_API_KEY` |
 | `WEIBO_ACCESS_TOKEN` | Weibo | For Weibo publishing |
 | `BILIBILI_SESSDATA` | Bilibili | For Bilibili publishing |
 | `BILIBILI_BILI_JCT` | Bilibili | For Bilibili publishing |
@@ -280,6 +312,7 @@ No setup needed — always available.
 | Error | Platform | Solution |
 |---|---|---|
 | `401 Unauthorized` | X | Check `X_BEARER_TOKEN` is valid and has write permissions |
+| `Xquik API error` | X | Check `XQUIK_API_KEY`, `XQUIK_ACCOUNT`, and connected-account access |
 | `403 Forbidden` | X | App may need elevated access for media upload |
 | `error_code: 21332` | Weibo | Access token expired — re-authorize |
 | `code: -101` | Bilibili | Cookie expired — re-extract SESSDATA and bili_jct from browser |
@@ -304,6 +337,7 @@ src/social_publisher/
 └── platforms/
     ├── __init__.py        # BasePlatform abstract class + registry
     ├── x_platform.py      # X/Twitter (API v2, direct publish)
+    ├── xquik.py           # X/Twitter (Xquik, text publish)
     ├── weibo.py           # Weibo (Open API, direct publish)
     ├── xiaohongshu.py     # Xiaohongshu (manual posting, no API)
     └── bilibili.py        # Bilibili (article API, cookie auth)
