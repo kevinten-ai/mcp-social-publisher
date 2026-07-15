@@ -8,10 +8,7 @@ from mcp.server import NotificationOptions, Server
 import mcp.server.stdio
 
 from .platforms import (
-    BasePlatform,
-    PublishResult,
     register_platform,
-    get_platform,
     list_platforms as get_all_platforms,
 )
 from .platforms.x_platform import XProvider
@@ -57,7 +54,6 @@ VALID_PLATFORMS = ["xiaohongshu", "bilibili", "x", "weibo"]
 @server.list_tools()
 async def handle_list_tools() -> list[types.Tool]:
     platforms = get_all_platforms()
-    platform_names = list(platforms.keys())
 
     # Build platform status for description
     configured = []
@@ -178,11 +174,11 @@ async def handle_call_tool(
                 lines.append(f"    Media: {media_str}")
                 if info.env_vars:
                     lines.append(f"    Env: {', '.join(info.env_vars)}")
-                lines.append(f"    Status: ready")
+                lines.append("    Status: ready")
                 lines.append("")
             else:
                 lines.append(f"  **{platform_name}** [Not Configured]")
-                lines.append(f"    Set required environment variables to enable.")
+                lines.append("    Set required environment variables to enable.")
                 lines.append("")
 
         return [types.TextContent(type="text", text="\n".join(lines))]

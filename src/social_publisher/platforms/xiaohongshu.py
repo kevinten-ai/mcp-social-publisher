@@ -67,7 +67,7 @@ class XiaohongshuProvider(BasePlatform):
 
         if video_path:
             parts.append("")
-            parts.append(f"--- Video to upload manually ---")
+            parts.append("--- Video to upload manually ---")
             parts.append(f"  {video_path}")
             parts.append("")
             parts.append(

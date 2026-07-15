@@ -1,7 +1,6 @@
 """X (Twitter) platform provider — direct publishing via API v2."""
 
 from __future__ import annotations
-import base64
 import mimetypes
 from pathlib import Path
 
