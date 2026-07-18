@@ -1,8 +1,10 @@
 """X (Twitter) platform provider — direct publishing via API v2."""
 
 from __future__ import annotations
+from collections.abc import Callable
 import mimetypes
 from pathlib import Path
+from typing import Any
 
 import httpx
 from . import BasePlatform, PublishResult
@@ -48,11 +50,12 @@ def build_tweet_preview(
     tweet_text = compose_tweet_text(title, content, tags)
     char_count = len(tweet_text)
     truncated = char_count > 280
+    published_text = build_tweet_text(title, content, tags)
     return "\n".join(
         [
             "=== X (Twitter) Preview ===",
             "",
-            tweet_text[:280] + ("..." if truncated else ""),
+            published_text,
             "",
             f"--- {char_count}/280 characters {'(TRUNCATED)' if truncated else ''} ---",
         ]
@@ -60,8 +63,13 @@ def build_tweet_preview(
 
 
 class XProvider(BasePlatform):
-    def __init__(self, bearer_token: str):
+    def __init__(
+        self,
+        bearer_token: str,
+        client_factory: Callable[[], Any] = httpx.AsyncClient,
+    ):
         self.bearer_token = bearer_token
+        self.client_factory = client_factory
 
     @property
     def name(self) -> str:
@@ -106,13 +114,13 @@ class XProvider(BasePlatform):
         media_data = path.read_bytes()
         media_type = mimetypes.guess_type(str(path))[0] or "image/jpeg"
 
-        async with httpx.AsyncClient() as client:
+        async with self.client_factory() as client:
             # Simple upload (for images < 5MB)
             resp = await client.post(
                 MEDIA_UPLOAD_URL,
                 headers={"Authorization": f"Bearer {self.bearer_token}"},
                 data={"media_category": "tweet_image"},
-                files={"media_data": (path.name, media_data, media_type)},
+                files={"media": (path.name, media_data, media_type)},
                 timeout=60.0,
             )
             if resp.status_code == 200:
@@ -142,7 +150,7 @@ class XProvider(BasePlatform):
                 body["media"] = {"media_ids": media_ids}
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with self.client_factory() as client:
                 resp = await client.post(
                     TWEETS_URL,
                     headers=self._auth_headers(),
@@ -153,7 +161,9 @@ class XProvider(BasePlatform):
 
                 if resp.status_code in (200, 201):
                     tweet_id = data.get("data", {}).get("id", "")
-                    post_url = f"https://x.com/i/status/{tweet_id}" if tweet_id else None
+                    post_url = (
+                        f"https://x.com/i/status/{tweet_id}" if tweet_id else None
+                    )
                     return PublishResult(
                         status="success",
                         post_url=post_url,

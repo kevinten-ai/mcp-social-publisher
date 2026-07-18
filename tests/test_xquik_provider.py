@@ -1,8 +1,15 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from social_publisher.platforms.x_platform import build_tweet_preview, build_tweet_text
+from social_publisher.platforms.x_platform import (
+    MEDIA_UPLOAD_URL,
+    XProvider,
+    build_tweet_preview,
+    build_tweet_text,
+)
 from social_publisher.platforms.xquik import XQUIK_TWEETS_URL, XquikProvider
 
 
@@ -84,8 +91,32 @@ class TweetTextTests(unittest.TestCase):
 
     def test_shared_preview_preserves_original_character_count(self) -> None:
         result = build_tweet_preview("Title", "x" * 400)
+        published_text = build_tweet_text("Title", "x" * 400)
 
         self.assertIn("407/280 characters (TRUNCATED)", result)
+        self.assertIn(f"\n\n{published_text}\n\n---", result)
+        self.assertEqual(len(published_text), 280)
+
+
+class XProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_media_upload_uses_binary_media_field(self) -> None:
+        client = FakeClient(FakeResponse(200, {"media_id_string": "media-123"}))
+        provider = XProvider("test-token", client_factory=lambda: client)
+
+        with TemporaryDirectory() as directory:
+            image_path = Path(directory) / "image.png"
+            image_path.write_bytes(b"image")
+            media_id = await provider._upload_media(str(image_path))
+
+        self.assertEqual(media_id, "media-123")
+        self.assertIsNotNone(client.request)
+        assert client.request is not None
+        self.assertEqual(client.request["url"], MEDIA_UPLOAD_URL)
+        files = client.request["files"]
+        self.assertIsInstance(files, dict)
+        assert isinstance(files, dict)
+        self.assertIn("media", files)
+        self.assertNotIn("media_data", files)
 
 
 if __name__ == "__main__":

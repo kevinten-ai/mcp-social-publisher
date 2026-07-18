@@ -63,6 +63,9 @@ Platforms that support direct API publishing will post immediately and return a 
 - Takes precedence when both Xquik variables are present; otherwise the existing direct provider remains available
 - Review the final text and account, then approve one `publish` call for each post
 
+Xquik is an independent third-party service. Not affiliated with X Corp.
+"Twitter" and "X" are trademarks of X Corp.
+
 #### Weibo (微博) — Direct Publish
 - Posts via Weibo Open API
 - Supports text + single image upload
