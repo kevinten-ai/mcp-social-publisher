@@ -1,10 +1,10 @@
 """X (Twitter) platform provider — direct publishing via API v2."""
 
 from __future__ import annotations
-import mimetypes
-from pathlib import Path
 
 import httpx
+
+from ..media import open_validated_image
 from . import BasePlatform, PublishResult
 
 
@@ -52,24 +52,31 @@ class XProvider(BasePlatform):
 
     async def _upload_media(self, file_path: str) -> str | None:
         """Upload a media file to X and return the media_id string."""
-        path = Path(file_path)
-        if not path.exists():
+        try:
+            image_context = open_validated_image(file_path)
+        except (FileNotFoundError, OSError, ValueError):
             return None
-
-        media_data = path.read_bytes()
-        media_type = mimetypes.guess_type(str(path))[0] or "image/jpeg"
-
-        async with httpx.AsyncClient() as client:
-            # Simple upload (for images < 5MB)
-            resp = await client.post(
-                MEDIA_UPLOAD_URL,
-                headers={"Authorization": f"Bearer {self.bearer_token}"},
-                data={"media_category": "tweet_image"},
-                files={"media_data": (path.name, media_data, media_type)},
-                timeout=60.0,
-            )
-            if resp.status_code == 200:
-                return resp.json().get("media_id_string")
+        try:
+            with image_context as (asset, source):
+                async with httpx.AsyncClient() as client:
+                    # Simple upload (for images under the local 5 MiB bound)
+                    resp = await client.post(
+                        MEDIA_UPLOAD_URL,
+                        headers={"Authorization": f"Bearer {self.bearer_token}"},
+                        data={"media_category": "tweet_image"},
+                        files={
+                            "media_data": (
+                                asset.path.name,
+                                source,
+                                asset.mime_type,
+                            )
+                        },
+                        timeout=60.0,
+                    )
+                    if resp.status_code == 200:
+                        return resp.json().get("media_id_string")
+        except (FileNotFoundError, OSError, ValueError, httpx.HTTPError):
+            return None
         return None
 
     async def publish(
@@ -119,7 +126,9 @@ class XProvider(BasePlatform):
 
                 if resp.status_code in (200, 201):
                     tweet_id = data.get("data", {}).get("id", "")
-                    post_url = f"https://x.com/i/status/{tweet_id}" if tweet_id else None
+                    post_url = (
+                        f"https://x.com/i/status/{tweet_id}" if tweet_id else None
+                    )
                     return PublishResult(
                         status="success",
                         post_url=post_url,
@@ -133,7 +142,9 @@ class XProvider(BasePlatform):
                         error=f"X API error ({resp.status_code}): {error_detail}",
                     )
         except Exception as e:
-            return PublishResult(status="failed", error=f"X publish error: {e}")
+            return PublishResult(
+                status="failed", error=f"X publish error: {type(e).__name__}"
+            )
 
     def preview(
         self,
