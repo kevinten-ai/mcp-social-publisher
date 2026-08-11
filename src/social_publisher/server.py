@@ -15,6 +15,7 @@ from .platforms.x_platform import XProvider
 from .platforms.weibo import WeiboProvider
 from .platforms.xiaohongshu import XiaohongshuProvider
 from .platforms.bilibili import BilibiliProvider
+from .media import MAX_PATH_CHARS
 
 
 server = Server("mcp-social-publisher")
@@ -49,6 +50,62 @@ def _init_platforms() -> None:
 _init_platforms()
 
 VALID_PLATFORMS = ["xiaohongshu", "bilibili", "x", "weibo"]
+MAX_PLATFORM_CHARS = 64
+MAX_TITLE_CHARS = 300
+MAX_CONTENT_CHARS = 20_000
+MAX_TAG_CHARS = 64
+MAX_TAGS = 30
+MAX_IMAGES = 4
+MAX_ERROR_CHARS = 4_096
+
+
+def _publishing_enabled() -> bool:
+    return os.getenv("SOCIAL_ENABLE_PUBLISH", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
+def _validate_post_arguments(arguments: dict, *, include_media: bool) -> str | None:
+    for key, max_chars in (
+        ("title", MAX_TITLE_CHARS),
+        ("content", MAX_CONTENT_CHARS),
+    ):
+        value = arguments.get(key)
+        if not isinstance(value, str) or not value.strip():
+            return f"Missing {key} parameter"
+        if len(value) > max_chars:
+            return f"{key} exceeds maximum length"
+
+    tags = arguments.get("tags")
+    if tags is not None:
+        if not isinstance(tags, list) or len(tags) > MAX_TAGS:
+            return f"tags must contain at most {MAX_TAGS} items"
+        if any(
+            not isinstance(tag, str) or not tag or len(tag) > MAX_TAG_CHARS
+            for tag in tags
+        ):
+            return "Each tag must be a bounded non-empty string"
+
+    if include_media:
+        image_paths = arguments.get("image_paths")
+        if image_paths is not None:
+            if not isinstance(image_paths, list) or len(image_paths) > MAX_IMAGES:
+                return f"image_paths must contain at most {MAX_IMAGES} items"
+            if any(
+                not isinstance(path, str) or not path or len(path) > MAX_PATH_CHARS
+                for path in image_paths
+            ):
+                return "Each image path must be a bounded non-empty string"
+        video_path = arguments.get("video_path")
+        if video_path is not None and (
+            not isinstance(video_path, str)
+            or not video_path
+            or len(video_path) > MAX_PATH_CHARS
+        ):
+            return "video_path must be a bounded non-empty string"
+    return None
 
 
 @server.list_tools()
@@ -78,31 +135,50 @@ async def handle_list_tools() -> list[types.Tool]:
                         "type": "string",
                         "description": f"Target platform: {', '.join(VALID_PLATFORMS)}",
                         "enum": VALID_PLATFORMS,
+                        "minLength": 1,
+                        "maxLength": MAX_PLATFORM_CHARS,
                     },
                     "title": {
                         "type": "string",
                         "description": "Post title",
+                        "minLength": 1,
+                        "maxLength": MAX_TITLE_CHARS,
                     },
                     "content": {
                         "type": "string",
                         "description": "Post content / body text",
+                        "minLength": 1,
+                        "maxLength": MAX_CONTENT_CHARS,
                     },
                     "image_paths": {
                         "type": "array",
-                        "items": {"type": "string"},
+                        "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": MAX_PATH_CHARS,
+                        },
+                        "maxItems": MAX_IMAGES,
                         "description": "Optional list of local image file paths to attach",
                     },
                     "video_path": {
                         "type": "string",
                         "description": "Optional local video file path to attach",
+                        "minLength": 1,
+                        "maxLength": MAX_PATH_CHARS,
                     },
                     "tags": {
                         "type": "array",
-                        "items": {"type": "string"},
+                        "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": MAX_TAG_CHARS,
+                        },
+                        "maxItems": MAX_TAGS,
                         "description": "Optional list of hashtags/topic tags",
                     },
                 },
                 "required": ["platform", "title", "content"],
+                "additionalProperties": False,
             },
         ),
         types.Tool(
@@ -111,6 +187,7 @@ async def handle_list_tools() -> list[types.Tool]:
             inputSchema={
                 "type": "object",
                 "properties": {},
+                "additionalProperties": False,
             },
         ),
         types.Tool(
@@ -123,26 +200,40 @@ async def handle_list_tools() -> list[types.Tool]:
                         "type": "string",
                         "description": f"Target platform: {', '.join(VALID_PLATFORMS)}",
                         "enum": VALID_PLATFORMS,
+                        "minLength": 1,
+                        "maxLength": MAX_PLATFORM_CHARS,
                     },
                     "title": {
                         "type": "string",
                         "description": "Post title",
+                        "minLength": 1,
+                        "maxLength": MAX_TITLE_CHARS,
                     },
                     "content": {
                         "type": "string",
                         "description": "Post content / body text",
+                        "minLength": 1,
+                        "maxLength": MAX_CONTENT_CHARS,
                     },
                     "tags": {
                         "type": "array",
-                        "items": {"type": "string"},
+                        "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": MAX_TAG_CHARS,
+                        },
+                        "maxItems": MAX_TAGS,
                         "description": "Optional list of hashtags/topic tags",
                     },
                 },
                 "required": ["platform", "title", "content"],
+                "additionalProperties": False,
             },
         ),
     ]
 
+    if not _publishing_enabled():
+        tools = [tool for tool in tools if tool.name != "publish"]
     return tools
 
 
@@ -161,7 +252,11 @@ async def handle_call_tool(
             p = platforms.get(platform_name)
             if p:
                 info = p.get_info()
-                mode = "Direct Publish" if info.supports_direct_publish else "Manual Posting Only"
+                mode = (
+                    "Direct Publish"
+                    if info.supports_direct_publish
+                    else "Manual Posting Only"
+                )
                 media = []
                 if info.supports_images:
                     media.append("images")
@@ -189,10 +284,21 @@ async def handle_call_tool(
         content = arguments.get("content", "")
         tags = arguments.get("tags")
 
-        if not platform_name:
+        if not isinstance(platform_name, str) or not platform_name:
             return [types.TextContent(type="text", text="Missing platform parameter")]
-        if platform_name not in VALID_PLATFORMS:
-            return [types.TextContent(type="text", text=f"Invalid platform: {platform_name}. Valid: {', '.join(VALID_PLATFORMS)}")]
+        if (
+            len(platform_name) > MAX_PLATFORM_CHARS
+            or platform_name not in VALID_PLATFORMS
+        ):
+            return [
+                types.TextContent(
+                    type="text",
+                    text=f"Invalid platform: {platform_name}. Valid: {', '.join(VALID_PLATFORMS)}",
+                )
+            ]
+        validation_error = _validate_post_arguments(arguments, include_media=False)
+        if validation_error:
+            return [types.TextContent(type="text", text=validation_error)]
 
         platforms = get_all_platforms()
         p = platforms.get(platform_name)
@@ -209,12 +315,26 @@ async def handle_call_tool(
             elif platform_name == "bilibili":
                 p = BilibiliProvider("", "")
             else:
-                return [types.TextContent(type="text", text=f"Unknown platform: {platform_name}")]
+                return [
+                    types.TextContent(
+                        type="text", text=f"Unknown platform: {platform_name}"
+                    )
+                ]
 
         preview_text = p.preview(title, content, tags)
         return [types.TextContent(type="text", text=preview_text)]
 
     if name == "publish":
+        if not _publishing_enabled():
+            return [
+                types.TextContent(
+                    type="text",
+                    text=(
+                        "Publishing is disabled. Set SOCIAL_ENABLE_PUBLISH=1 "
+                        "only for an explicitly authorized publishing session."
+                    ),
+                )
+            ]
         platform_name = arguments.get("platform")
         title = arguments.get("title", "")
         content = arguments.get("content", "")
@@ -222,32 +342,49 @@ async def handle_call_tool(
         video_path = arguments.get("video_path")
         tags = arguments.get("tags")
 
-        if not platform_name:
+        if not isinstance(platform_name, str) or not platform_name:
             return [types.TextContent(type="text", text="Missing platform parameter")]
-        if not title:
-            return [types.TextContent(type="text", text="Missing title parameter")]
-        if not content:
-            return [types.TextContent(type="text", text="Missing content parameter")]
-        if platform_name not in VALID_PLATFORMS:
-            return [types.TextContent(type="text", text=f"Invalid platform: {platform_name}. Valid: {', '.join(VALID_PLATFORMS)}")]
+        if (
+            len(platform_name) > MAX_PLATFORM_CHARS
+            or platform_name not in VALID_PLATFORMS
+        ):
+            return [
+                types.TextContent(
+                    type="text",
+                    text=f"Invalid platform: {platform_name}. Valid: {', '.join(VALID_PLATFORMS)}",
+                )
+            ]
+        validation_error = _validate_post_arguments(arguments, include_media=True)
+        if validation_error:
+            return [types.TextContent(type="text", text=validation_error)]
 
         platforms = get_all_platforms()
         p = platforms.get(platform_name)
 
         if not p:
-            return [types.TextContent(
-                type="text",
-                text=f"Platform '{platform_name}' is not configured. Set the required environment variables.\n\n"
-                     f"Tip: You can still use `preview_content` to format content for manual posting.",
-            )]
+            return [
+                types.TextContent(
+                    type="text",
+                    text=f"Platform '{platform_name}' is not configured. Set the required environment variables.\n\n"
+                    f"Tip: You can still use `preview_content` to format content for manual posting.",
+                )
+            ]
 
-        result = await p.publish(
-            title=title,
-            content=content,
-            image_paths=image_paths,
-            video_path=video_path,
-            tags=tags,
-        )
+        try:
+            result = await p.publish(
+                title=title,
+                content=content,
+                image_paths=image_paths,
+                video_path=video_path,
+                tags=tags,
+            )
+        except Exception as exc:
+            return [
+                types.TextContent(
+                    type="text",
+                    text=f"Publish failed: {type(exc).__name__}",
+                )
+            ]
 
         if result.status == "success":
             parts = [f"Published to **{p.display_name}** successfully!"]
@@ -270,7 +407,8 @@ async def handle_call_tool(
             return [types.TextContent(type="text", text="\n".join(parts))]
 
         else:
-            return [types.TextContent(type="text", text=f"Publish failed: {result.error}")]
+            error = str(result.error)[:MAX_ERROR_CHARS]
+            return [types.TextContent(type="text", text=f"Publish failed: {error}")]
 
     return [types.TextContent(type="text", text=f"Unknown tool: {name}")]
 

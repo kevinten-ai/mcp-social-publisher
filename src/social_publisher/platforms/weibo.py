@@ -1,9 +1,9 @@
 """Weibo platform provider — publishing via Weibo Open API."""
 
 from __future__ import annotations
-from pathlib import Path
-
 import httpx
+
+from ..media import open_validated_image
 from . import BasePlatform, PublishResult
 
 
@@ -71,19 +71,23 @@ class WeiboProvider(BasePlatform):
         try:
             async with httpx.AsyncClient() as client:
                 # If we have an image, use upload endpoint (single image)
-                if image_paths and Path(image_paths[0]).exists():
-                    img_path = Path(image_paths[0])
-                    img_data = img_path.read_bytes()
-
-                    resp = await client.post(
-                        STATUSES_UPLOAD_URL,
-                        data={
-                            "access_token": self.access_token,
-                            "status": status_text,
-                        },
-                        files={"pic": (img_path.name, img_data)},
-                        timeout=60.0,
-                    )
+                if image_paths:
+                    with open_validated_image(image_paths[0]) as (asset, source):
+                        resp = await client.post(
+                            STATUSES_UPLOAD_URL,
+                            data={
+                                "access_token": self.access_token,
+                                "status": status_text,
+                            },
+                            files={
+                                "pic": (
+                                    asset.path.name,
+                                    source,
+                                    asset.mime_type,
+                                )
+                            },
+                            timeout=60.0,
+                        )
                 else:
                     # Text-only post
                     resp = await client.post(
@@ -116,7 +120,9 @@ class WeiboProvider(BasePlatform):
                         error=f"Weibo API error ({error_code}): {error_msg}",
                     )
         except Exception as e:
-            return PublishResult(status="failed", error=f"Weibo publish error: {e}")
+            return PublishResult(
+                status="failed", error=f"Weibo publish error: {type(e).__name__}"
+            )
 
     def preview(
         self,

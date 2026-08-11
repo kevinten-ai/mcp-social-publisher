@@ -99,7 +99,11 @@ class BilibiliProvider(BasePlatform):
                 code = data.get("code", -1)
                 if code == 0:
                     article_id = str(data.get("data", {}).get("aid", ""))
-                    post_url = f"https://www.bilibili.com/read/cv{article_id}" if article_id else None
+                    post_url = (
+                        f"https://www.bilibili.com/read/cv{article_id}"
+                        if article_id
+                        else None
+                    )
                     return PublishResult(
                         status="success",
                         post_url=post_url,
@@ -113,7 +117,10 @@ class BilibiliProvider(BasePlatform):
                         error=f"Bilibili API error ({code}): {error_msg}",
                     )
         except Exception as e:
-            return PublishResult(status="failed", error=f"Bilibili publish error: {e}")
+            return PublishResult(
+                status="failed",
+                error=f"Bilibili publish error: {type(e).__name__}",
+            )
 
     def preview(
         self,
@@ -143,7 +150,9 @@ class BilibiliProvider(BasePlatform):
         lines.append("- This publishes as a Bilibili article (专栏), not a video")
         lines.append("- Title limit: 40 characters")
         lines.append("- Content will be converted to HTML format")
-        lines.append("- Cookie auth (SESSDATA + bili_jct) required; tokens expire periodically")
+        lines.append(
+            "- Cookie auth (SESSDATA + bili_jct) required; tokens expire periodically"
+        )
         lines.append("- For video uploads, use Bilibili Creator Studio directly")
 
         return "\n".join(lines)

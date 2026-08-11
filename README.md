@@ -17,14 +17,24 @@
   <a href="README_CN.md">中文文档</a>
 </p>
 
+> [!IMPORTANT]
+> The local Codex profile is read-only by default:
+>
+> ```bash
+> codex-mcp run social -- --cd /path/to/project
+> ```
+>
+> It exposes only `list_platforms` and `preview_content`. Direct publishing requires a separately authorized session with both provider credentials and `SOCIAL_ENABLE_PUBLISH=1`; credentials alone never expose or enable `publish`.
+
 ## Features
 
 - **4 platforms** — X/Twitter, Weibo, Bilibili, Xiaohongshu
-- **Direct publishing** — X (API v2), Weibo (Open API), Bilibili (article API)
+- **Explicit opt-in publishing** — X, Weibo, and Bilibili publishing stays disabled unless `SOCIAL_ENABLE_PUBLISH=1`
 - **Manual posting support** — Xiaohongshu generates formatted content for manual posting (no public API)
 - **Content preview** — `preview_content` formats content per platform conventions without needing API access
 - **Platform-aware formatting** — hashtag styles, character limits, and media rules per platform
 - **Provider registry pattern** — easy to add new platforms
+- **Bounded previews and media** — constrained text/tag inputs; PNG/JPEG/WebP uploads up to 5 MiB
 
 ## How It Works
 
@@ -35,7 +45,7 @@ User Prompt -> AI Assistant (Claude / Cursor) -> MCP Server -> Platform API
                                            preview_content() -> formatted text
 ```
 
-Platforms that support direct API publishing will post immediately and return a URL. Platforms without public APIs (like Xiaohongshu) generate formatted content optimized for manual posting.
+By default the server only lists platforms and previews formatted content. In an explicitly authorized publishing session, platforms with direct APIs post immediately and return a URL. Platforms without public APIs generate formatted content for manual posting.
 
 ## Supported Platforms
 
@@ -92,20 +102,22 @@ uv sync
 Only configure the platforms you want to use. Xiaohongshu works without any API keys.
 
 <details>
-<summary><b>Claude Code (CLI) — recommended</b></summary>
+<summary><b>Claude Code compatibility</b></summary>
 
 ```bash
-# Minimal (Xiaohongshu manual posting only — no keys needed)
+# Safe default: list and preview only, no keys needed
 claude mcp add -s user mcp-social-publisher \
   -- uv --directory /path/to/mcp-social-publisher run social-publisher
 
-# With X/Twitter
+# Explicitly authorized X publishing session
 claude mcp add -s user mcp-social-publisher \
+  --env SOCIAL_ENABLE_PUBLISH=1 \
   --env X_BEARER_TOKEN=your_token \
   -- uv --directory /path/to/mcp-social-publisher run social-publisher
 
 # Full (all platforms)
 claude mcp add -s user mcp-social-publisher \
+  --env SOCIAL_ENABLE_PUBLISH=1 \
   --env X_BEARER_TOKEN=your_token \
   --env WEIBO_ACCESS_TOKEN=your_token \
   --env BILIBILI_SESSDATA=your_sessdata \
@@ -125,6 +137,7 @@ claude mcp add -s user mcp-social-publisher \
       "command": "uv",
       "args": ["--directory", "/path/to/mcp-social-publisher", "run", "social-publisher"],
       "env": {
+        "SOCIAL_ENABLE_PUBLISH": "1",
         "X_BEARER_TOKEN": "your_token",
         "WEIBO_ACCESS_TOKEN": "your_token",
         "BILIBILI_SESSDATA": "your_sessdata",
@@ -153,14 +166,16 @@ Ask your AI assistant:
 "List my configured publishing platforms"
 ```
 
-## Tools (3 total)
+## Tools
+
+The default surface has 2 read-only tools. A third tool appears only when `SOCIAL_ENABLE_PUBLISH=1`.
 
 ### publish
-Publish content to a social media platform.
+Side-effecting tool, hidden and rejected by default. Publish content only in an explicitly authorized session.
 - **platform** (required): `xiaohongshu`, `bilibili`, `x`, `weibo`
 - **title** (required): Post title
 - **content** (required): Post body text
-- **image_paths** (optional): List of local image file paths
+- **image_paths** (optional): Up to 4 local PNG/JPEG/WebP files, each at most 5 MiB
 - **video_path** (optional): Local video file path
 - **tags** (optional): List of hashtags/topic tags
 
@@ -259,6 +274,7 @@ No setup needed — always available.
 
 | Variable | Platform | Required |
 |---|---|---|
+| `SOCIAL_ENABLE_PUBLISH` | All | Set to `1` only for an explicitly authorized publishing session |
 | `X_BEARER_TOKEN` | X (Twitter) | For X publishing |
 | `WEIBO_ACCESS_TOKEN` | Weibo | For Weibo publishing |
 | `BILIBILI_SESSDATA` | Bilibili | For Bilibili publishing |

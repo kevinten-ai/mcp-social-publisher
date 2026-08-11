@@ -4,6 +4,8 @@
 
 Multi-platform social media content publishing MCP server. 4 platforms (X, Weibo, Bilibili, Xiaohongshu) with direct publishing where APIs exist and formatted content for manual posting where they don't.
 
+The local Codex `social` profile is read-only and exposes only `list_platforms` plus `preview_content`. The server itself follows the same safe default: `publish` is registered and callable only when `SOCIAL_ENABLE_PUBLISH=1` is explicitly set for an authorized session.
+
 ## Architecture
 
 - **Entry**: `src/social_publisher/__init__.py` -> `server.main()` via asyncio
@@ -43,6 +45,9 @@ All platforms follow this structure:
 - **Weibo token expiry**: OAuth access tokens expire after a few days
 - **Xiaohongshu title limit**: 20 characters max (Chinese characters count as 1)
 - **X media upload**: Requires separate upload step before tweeting; max 4 images
+- **Publishing opt-in**: Provider credentials alone do not enable the side-effecting tool. Never remove the independent `SOCIAL_ENABLE_PUBLISH=1` gate.
+- **Media boundary**: X/Weibo image uploads accept signature-checked PNG/JPEG/WebP files up to 5 MiB and stream from bounded readers rather than `read_bytes()`.
+- **Preview bounds**: Schema and runtime cap title/content/tags so read-only previews cannot return unbounded agent context.
 
 ## Development
 

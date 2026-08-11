@@ -17,14 +17,24 @@
   <a href="README.md">English</a>
 </p>
 
+> [!IMPORTANT]
+> 本机 Codex 的 `social` profile 默认只读：
+>
+> ```bash
+> codex-mcp run social -- --cd /path/to/project
+> ```
+>
+> 只暴露 `list_platforms` 和 `preview_content`。直接发布必须在单独授权的会话中同时配置 Provider 凭据和 `SOCIAL_ENABLE_PUBLISH=1`；只有凭据不会暴露或启用 `publish`。
+
 ## 特性
 
 - **4 个平台** — X/Twitter、微博、B站、小红书
-- **直接发布** — X (API v2)、微博 (Open API)、B站 (专栏 API)
+- **显式启用发布** — X、微博和 B站发布默认关闭，只有 `SOCIAL_ENABLE_PUBLISH=1` 才启用
 - **手动发布支持** — 小红书生成格式化内容，方便手动发布（无公开 API）
 - **内容预览** — `preview_content` 按平台规范格式化内容，无需 API 密钥
 - **平台适配格式** — 自动处理标签格式、字数限制、媒体规则
 - **Provider 注册模式** — 易于扩展新平台
+- **有界预览和媒体** — 限制正文/标签输入；图片仅接受 5 MiB 以内 PNG/JPEG/WebP
 
 ## 工作原理
 
@@ -35,7 +45,7 @@
                                      preview_content() -> 格式化文本
 ```
 
-支持直接发布的平台会立即发帖并返回链接。没有公开 API 的平台（如小红书）会生成优化格式的内容，方便手动发布。
+默认情况下服务器只列出平台并预览格式化内容。仅在明确授权的发布会话中，支持直接 API 的平台才会发帖并返回链接；没有公开 API 的平台生成手动发布内容。
 
 ## 支持的平台
 
@@ -92,20 +102,22 @@ uv sync
 只需配置你要使用的平台。小红书无需任何 API 密钥即可使用。
 
 <details>
-<summary><b>Claude Code（命令行）— 推荐</b></summary>
+<summary><b>Claude Code 兼容配置</b></summary>
 
 ```bash
-# 最简（仅小红书手动发布 — 无需密钥）
+# 安全默认：只列出和预览，无需密钥
 claude mcp add -s user mcp-social-publisher \
   -- uv --directory /path/to/mcp-social-publisher run social-publisher
 
-# 配置 X/Twitter
+# 明确授权的 X 发布会话
 claude mcp add -s user mcp-social-publisher \
+  --env SOCIAL_ENABLE_PUBLISH=1 \
   --env X_BEARER_TOKEN=你的token \
   -- uv --directory /path/to/mcp-social-publisher run social-publisher
 
 # 完整配置（所有平台）
 claude mcp add -s user mcp-social-publisher \
+  --env SOCIAL_ENABLE_PUBLISH=1 \
   --env X_BEARER_TOKEN=你的token \
   --env WEIBO_ACCESS_TOKEN=你的token \
   --env BILIBILI_SESSDATA=你的sessdata \
@@ -125,6 +137,7 @@ claude mcp add -s user mcp-social-publisher \
       "command": "uv",
       "args": ["--directory", "/path/to/mcp-social-publisher", "run", "social-publisher"],
       "env": {
+        "SOCIAL_ENABLE_PUBLISH": "1",
         "X_BEARER_TOKEN": "你的token",
         "WEIBO_ACCESS_TOKEN": "你的token",
         "BILIBILI_SESSDATA": "你的sessdata",
@@ -153,14 +166,16 @@ claude mcp add -s user mcp-social-publisher \
 "列出我配置好的发布平台"
 ```
 
-## 工具说明（共 3 个）
+## 工具说明
+
+默认只暴露 2 个只读工具；只有配置 `SOCIAL_ENABLE_PUBLISH=1` 时才出现第三个工具。
 
 ### publish
-发布内容到社交媒体平台。
+有副作用的工具，默认隐藏且拒绝调用。只能在明确授权的会话中发布。
 - **platform**（必填）：`xiaohongshu`、`bilibili`、`x`、`weibo`
 - **title**（必填）：帖子标题
 - **content**（必填）：帖子正文
-- **image_paths**（可选）：本地图片文件路径列表
+- **image_paths**（可选）：最多 4 张本地 PNG/JPEG/WebP，每张不超过 5 MiB
 - **video_path**（可选）：本地视频文件路径
 - **tags**（可选）：标签列表
 
@@ -259,6 +274,7 @@ claude mcp add -s user mcp-social-publisher \
 
 | 变量 | 平台 | 说明 |
 |---|---|---|
+| `SOCIAL_ENABLE_PUBLISH` | 全部 | 仅在明确授权的发布会话中设为 `1` |
 | `X_BEARER_TOKEN` | X (Twitter) | 用于 X 发布 |
 | `WEIBO_ACCESS_TOKEN` | 微博 | 用于微博发布 |
 | `BILIBILI_SESSDATA` | B站 | 用于 B站发布 |
